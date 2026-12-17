@@ -1,0 +1,42 @@
+name: Fetch KartRider v223 Client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Download client.zip from archive.org
+        run: |
+          set -o pipefail
+          URL="https://archive.org/download/kartrider_223/client.zip"
+          EXPECT=125989843
+          echo "Downloading $URL"
+          for i in 1 2 3; do
+            echo "=== attempt $i ==="
+            curl -fL --retry 6 --retry-all-errors --retry-delay 15               --connect-timeout 40 --max-time 5400               -o client.zip "$URL" && break
+            rm -f client.zip
+            sleep 30
+          done
+          SIZE=$(stat -c %s client.zip)
+          echo "Downloaded size=$SIZE expected=$EXPECT"
+          if [ "$SIZE" != "$EXPECT" ]; then
+            echo "SIZE MISMATCH"; exit 1
+          fi
+          sha256sum client.zip | tee sha256.txt
+
+      - name: Publish to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v1 --title "KartRider v223 client (2005 KR)"             --notes "client.zip for P236 server, size 125989843 bytes"             client.zip sha256.txt 2>/dev/null ||           gh release upload v1 client.zip sha256.txt --clobber
